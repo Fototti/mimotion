@@ -2,7 +2,9 @@ name: 刷步数
 
 on:
   schedule:
-    - cron: '54 2,4,6,8,10 * * *'
+    # 北京时间 08:30、10:30、12:30、14:30、18:30、21:30
+    # cron 用 UTC，已减 8 小时：0,2,4,6,10,13
+    - cron: '30 0,2,4,6,10,13 * * *'
   workflow_dispatch:
 
 jobs:
@@ -18,12 +20,12 @@ jobs:
         run: |
           sudo -E apt-get -qq update
           sudo -E apt-get install zsh -y
-          
+
       - name: 初始化Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.10"
-          
+
       - name: 开始
         env:
             CONFIG: ${{ secrets.CONFIG }}
@@ -33,9 +35,10 @@ jobs:
           python3 main.py
 
       - name: persist tokens
+        continue-on-error: true
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add .
-          git commit -m "persist tokens trigger by ${{ github.event_name }}"
-          git push origin master
+          git commit -m "persist tokens trigger by ${{ github.event_name }}" || echo "no changes to commit"
+          git push origin master || echo "nothing to push"
