@@ -1,4 +1,9 @@
-name: Random Cron
+name: 运行日志与保活
+
+# 原来的「Random Cron」会在每次运行后修改 run.yml 的 cron，
+# 导致 GitHub 的定时调度反复失效。这里只写运行日志，
+# 顺便保持仓库有提交记录（避免 60 天无活动被自动停用定时任务）。
+
 on:
   workflow_run:
     workflows: ["刷步数"]
@@ -7,22 +12,27 @@ on:
   workflow_dispatch:
 
 jobs:
-  repo-sync:
+  heartbeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
-    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 5
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@v5
         with:
           token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
-      - name: random cron
+
+      - name: 记录本次运行
         run: |
-          source cron_convert.sh
-          echo "configed CRON_HOURS ${{ vars.CRON_HOURS }}"
-          persist_execute_log ${{ github.event_name }} ${{ vars.CRON_HOURS }}
+          mkdir -p logs
+          {
+            echo "trigger by: ${{ github.event_name }}"
+            echo "UTC: $(TZ=UTC date '+%Y-%m-%d %H:%M:%S')"
+            echo "北京时间: $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')"
+            echo "run.yml 当前 cron: $(grep -o "cron: '[^']*'" .github/workflows/run.yml | head -n1)"
+          } > logs/last_run.log
+          cat logs/last_run.log
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add .
-          current=`TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S'`
-          git commit -m "[${current}] random cron trigger by ${{ github.event_name }}"
-          git push origin master
+          git add logs/last_run.log
+          git commit -m "[$(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S')] heartbeat" || echo "no changes to commit"
+          git push origin master || echo "nothing to push"
